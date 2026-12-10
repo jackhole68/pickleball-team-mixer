@@ -985,8 +985,12 @@
   // Capitalize the first letter of each word ("mary jo" -> "Mary Jo",
   // "smith-jones" -> "Smith-Jones"). Other letters stay as typed, so "McDonald"
   // and "DJ" are left alone. Not after an apostrophe, so "Jo's" stays "Jo's".
+  // "and" between two names stays lowercase ("Alex and Jamie"); while typing, the
+  // "a" is briefly capitalized and drops back to lowercase once the space after it is typed.
   function capName(s) {
-    return String(s).replace(/(^|[\s\-\/&,(])(\p{Ll})/gu, (m, pre, ch) => pre + ch.toUpperCase());
+    return String(s)
+      .replace(/(^|[\s\-\/&,(])(\p{Ll})/gu, (m, pre, ch) => pre + ch.toUpperCase())
+      .replace(/(\S[ \t]+)And(?=[ \t])/g, '$1and');
   }
   function isNameField(el) {
     return el === playersTextarea || el === teamsTextarea ||
