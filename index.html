@@ -769,14 +769,14 @@
     <div class="field" id="individualField">
       <label for="players">Player names (one per line, at least 4)</label>
       <div class="hint">Each round, players are randomly split into new doubles matchups — nobody keeps the same partner or opponents for long.</div>
-      <textarea id="players" placeholder="Alex&#10;Jamie&#10;Sam&#10;Taylor&#10;Jordan&#10;Casey&#10;Morgan&#10;Riley"></textarea>
+      <textarea id="players" autocapitalize="words" placeholder="Alex&#10;Jamie&#10;Sam&#10;Taylor&#10;Jordan&#10;Casey&#10;Morgan&#10;Riley"></textarea>
     </div>
 
     <div class="field" id="teamsField" style="display:none;">
       <label for="teamsInput">Teams (one per line) — or solo players to be paired up</label>
       <div class="hint" id="tournamentTeamsHint" style="display:none;">Pair two names with "/", ",", or "&". Partners stay together for the whole tournament. Only have individual names? Put each on its own line, and you can draw random teams in the next step.</div>
       <div class="hint" id="teamsHint">Pair two names with "/", ",", or "&". Got someone without a partner yet? Just put their name on its own line — an even number of these get randomly paired once; an odd number instead rotate who sits out each round. Everyone you already paired stays together either way.</div>
-      <textarea id="teamsInput" placeholder="Alex / Jamie&#10;Sam / Taylor&#10;Jordan&#10;Casey"></textarea>
+      <textarea id="teamsInput" autocapitalize="words" placeholder="Alex / Jamie&#10;Sam / Taylor&#10;Jordan&#10;Casey"></textarea>
     </div>
 
     <div class="actions">
@@ -898,13 +898,13 @@
       </div>
 
       <div class="add-participant-row" id="addPlayerMidEventRow">
-        <input type="text" id="addPlayerMidEventInput" placeholder="New player name">
+        <input type="text" id="addPlayerMidEventInput" autocapitalize="words" placeholder="New player name">
         <button class="secondary small" id="addPlayerMidEventBtn" type="button">+ Add Player</button>
       </div>
       <div class="add-participant-row" id="addTeamMidEventRow" style="display:none;">
-        <input type="text" id="addTeamMidEventA" placeholder="Player A">
+        <input type="text" id="addTeamMidEventA" autocapitalize="words" placeholder="Player A">
         <span class="amp">&amp;</span>
-        <input type="text" id="addTeamMidEventB" placeholder="Player B">
+        <input type="text" id="addTeamMidEventB" autocapitalize="words" placeholder="Player B">
         <button class="secondary small" id="addTeamMidEventBtn" type="button">+ Add Team</button>
       </div>
     </div>
@@ -981,11 +981,36 @@
   }
   function saveJSON(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
 
+  // ---------- Name capitalization ----------
+  // Capitalize the first letter of each word ("mary jo" -> "Mary Jo",
+  // "smith-jones" -> "Smith-Jones"). Other letters stay as typed, so "McDonald"
+  // and "DJ" are left alone. Not after an apostrophe, so "Jo's" stays "Jo's".
+  function capName(s) {
+    return String(s).replace(/(^|[\s\-\/&,(])(\p{Ll})/gu, (m, pre, ch) => pre + ch.toUpperCase());
+  }
+  function isNameField(el) {
+    return el === playersTextarea || el === teamsTextarea ||
+      (el && el.tagName === 'INPUT' && el.type === 'text');
+  }
+  // Capture phase, so the field's own input handlers already see the capitalized value.
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (e.isComposing || !isNameField(el)) return;
+    const fixed = capName(el.value);
+    if (fixed === el.value) return;
+    const start = el.selectionStart, end = el.selectionEnd;
+    el.value = fixed;
+    try { el.setSelectionRange(start, end); } catch (err) {}
+  }, true);
+  document.addEventListener('compositionend', (e) => {
+    if (isNameField(e.target)) e.target.dispatchEvent(new Event('input', { bubbles: true }));
+  }, true);
+
   function restoreTextInputs() {
     const savedIndividual = localStorage.getItem(LS_KEYS.individualText);
     const savedTeams = localStorage.getItem(LS_KEYS.teamsText);
-    if (savedIndividual) playersTextarea.value = savedIndividual;
-    if (savedTeams) teamsTextarea.value = savedTeams;
+    if (savedIndividual) playersTextarea.value = capName(savedIndividual);
+    if (savedTeams) teamsTextarea.value = capName(savedTeams);
   }
   playersTextarea.addEventListener('input', () => localStorage.setItem(LS_KEYS.individualText, playersTextarea.value));
   teamsTextarea.addEventListener('input', () => localStorage.setItem(LS_KEYS.teamsText, teamsTextarea.value));
@@ -1076,7 +1101,7 @@
 
   // ---------- Step 1 parsing ----------
   function parsePlayersOnly() {
-    const players = playersTextarea.value.split('\n').map(s => s.trim()).filter(Boolean);
+    const players = playersTextarea.value.split('\n').map(s => capName(s.trim())).filter(Boolean);
     if (players.length < 4) throw new Error('Enter at least 4 players.');
     return players;
   }
@@ -1085,7 +1110,7 @@
   // Step 2/3 can decide how to handle them (paired once if even, rotating sit-outs
   // if odd), based on however the user edits the lists afterward.
   function parseTeamsInputPairs() {
-    const lines = teamsTextarea.value.split('\n').map(s => s.trim()).filter(Boolean);
+    const lines = capName(teamsTextarea.value).split('\n').map(s => s.trim()).filter(Boolean);
     const pairs = [];
     const solos = [];
     lines.forEach(line => {
@@ -1102,7 +1127,7 @@
 
   // ---------- Step 2: editable lists ----------
   function setEditTeams(pairs) {
-    editTeams = pairs.map(p => ({ id: nextEditId++, a: p.a, b: p.b }));
+    editTeams = pairs.map(p => ({ id: nextEditId++, a: capName(p.a), b: capName(p.b) }));
     renderEditTeams();
   }
   function renderEditTeams() {
@@ -1111,9 +1136,9 @@
       const row = document.createElement('div');
       row.className = 'edit-team-row';
       row.innerHTML = `
-        <input type="text" value="${escapeHtml(team.a)}" data-id="${team.id}" data-side="a" placeholder="Player A">
+        <input type="text" value="${escapeHtml(team.a)}" data-id="${team.id}" data-side="a" autocapitalize="words" placeholder="Player A">
         <span class="amp">&amp;</span>
-        <input type="text" value="${escapeHtml(team.b)}" data-id="${team.id}" data-side="b" placeholder="Player B">
+        <input type="text" value="${escapeHtml(team.b)}" data-id="${team.id}" data-side="b" autocapitalize="words" placeholder="Player B">
         <button class="remove-team" type="button" data-id="${team.id}">✕ Remove</button>
       `;
       editTeamsList.appendChild(row);
@@ -1138,7 +1163,7 @@
   }
 
   function setEditFloaters(names) {
-    editFloaters = names.map(n => ({ id: nextEditId++, name: n }));
+    editFloaters = names.map(n => ({ id: nextEditId++, name: capName(n) }));
     renderEditFloaters();
   }
   function renderEditFloaters() {
@@ -1147,7 +1172,7 @@
       const row = document.createElement('div');
       row.className = 'edit-player-row';
       row.innerHTML = `
-        <input type="text" value="${escapeHtml(p.name)}" data-id="${p.id}" placeholder="Player name">
+        <input type="text" value="${escapeHtml(p.name)}" data-id="${p.id}" autocapitalize="words" placeholder="Player name">
         <button class="remove-team" type="button" data-id="${p.id}">✕ Remove</button>
       `;
       editFloatersList.appendChild(row);
@@ -1170,7 +1195,7 @@
   }
 
   function setEditPlayers(names) {
-    editPlayers = names.map(n => ({ id: nextEditId++, name: n }));
+    editPlayers = names.map(n => ({ id: nextEditId++, name: capName(n) }));
     renderEditPlayers();
   }
   function renderEditPlayers() {
@@ -1179,7 +1204,7 @@
       const row = document.createElement('div');
       row.className = 'edit-player-row';
       row.innerHTML = `
-        <input type="text" value="${escapeHtml(p.name)}" data-id="${p.id}" placeholder="Player name">
+        <input type="text" value="${escapeHtml(p.name)}" data-id="${p.id}" autocapitalize="words" placeholder="Player name">
         <button class="remove-team" type="button" data-id="${p.id}">✕ Remove</button>
       `;
       editPlayersList.appendChild(row);
@@ -1886,7 +1911,7 @@
   function addPlayerMidEvent() {
     clearError();
     const input = document.getElementById('addPlayerMidEventInput');
-    const name = input.value.trim();
+    const name = capName(input.value.trim());
     if (!name) { showError('Enter a player name to add.'); return; }
 
     eventPlayers.push({ id: nextEditId++, name, active: true });
@@ -1900,8 +1925,8 @@
     clearError();
     const aInput = document.getElementById('addTeamMidEventA');
     const bInput = document.getElementById('addTeamMidEventB');
-    const a = aInput.value.trim();
-    const b = bInput.value.trim();
+    const a = capName(aInput.value.trim());
+    const b = capName(bInput.value.trim());
     if (!a || !b) { showError('Enter both player names to add a team.'); return; }
 
     eventTeams.push({ id: nextEditId++, name: `${a} & ${b}`, active: true });
