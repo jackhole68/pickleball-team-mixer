@@ -769,10 +769,10 @@
   }
   :root[data-festive="xmas"] .wrap { z-index: 1; }
 
-  /* Falling snow behind the cards */
-  .snow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-  .snow::before, .snow::after {
-    content: ""; position: absolute; inset: -400px 0 0 0;
+  /* Falling snow over the whole page, all the time (it never blocks taps) */
+  .snow { position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden; }
+  .snow::before, .snow::after, .snow i {
+    content: ""; position: absolute; left: 0; right: 0; top: -400px; height: calc(100% + 400px);
     background-image:
       radial-gradient(3px 3px at 20px 40px, var(--snow) 50%, transparent 52%),
       radial-gradient(2px 2px at 90px 130px, var(--snow) 50%, transparent 52%),
@@ -781,10 +781,22 @@
       radial-gradient(4px 4px at 300px 20px, var(--snow) 50%, transparent 52%),
       radial-gradient(2px 2px at 350px 110px, var(--snow) 50%, transparent 52%);
     background-size: 400px 200px;
-    animation: snowfall 14s linear infinite;
+    animation: snowfall 12s linear infinite;
   }
-  .snow::after { background-size: 260px 200px; opacity: 0.6; animation-duration: 22s; animation-delay: -6s; }
-  @keyframes snowfall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-40px, 400px, 0); } }
+  .snow::after { background-size: 260px 200px; background-position: 70px 0; opacity: 0.7; animation-duration: 18s; }
+  .snow i { background-size: 330px 200px; background-position: 150px 0; opacity: 0.45; animation-duration: 26s; }
+  @keyframes snowfall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 400px, 0); } }
+
+  /* Santa and his reindeer fly across the top every few minutes */
+  .santa-flight { position: fixed; top: 9vh; left: 100%; z-index: 51; width: min(340px, 70vw); height: auto; pointer-events: none; display: none; }
+  :root[data-festive="xmas"] .santa-flight.fly { display: block; animation: santa-fly 13s linear forwards; }
+  .santa-flight .bob { animation: santa-bob 1.6s ease-in-out infinite; transform-origin: center; }
+  @keyframes santa-fly {
+    0% { transform: translate(0, 0) rotate(4deg); }
+    50% { transform: translate(calc(-50vw - 50%), 6vh) rotate(-2deg); }
+    100% { transform: translate(calc(-100vw - 100%), -3vh) rotate(5deg); }
+  }
+  @keyframes santa-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
 
   /* Santa hat on the badge */
   .logo-wrap { position: relative; }
@@ -821,16 +833,53 @@
     .santa-hat { top: -2%; left: 4%; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .snow::before, .snow::after, .xmas-lights span { animation: none; }
+    .snow::before, .snow::after, .snow i { animation-duration: 45s; }
+    .xmas-lights span { animation: none; }
+    :root[data-festive="xmas"] .santa-flight.fly { display: none; }
   }
   @media print {
-    .snow, .xmas-lights, .santa-hat, .festive-toggle { display: none !important; }
+    .snow, .santa-flight, .xmas-lights, .santa-hat, .festive-toggle { display: none !important; }
     :root[data-festive="xmas"] .card h3 { border-image: none; border-bottom: 4px solid #b3272d; }
   }
 </style>
 </head>
 <body>
-<div class="snow xmas-only" aria-hidden="true"></div>
+<div class="snow xmas-only" aria-hidden="true"><i></i></div>
+<svg class="santa-flight" id="santaFlight" viewBox="0 0 340 110" aria-hidden="true">
+  <defs>
+    <g id="deer">
+      <path d="M10 20 l-4 -10 m4 10 l2 -12 m-6 2 l-5 -3 m7 -1 l3 -5" stroke="#c9a06a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <path d="M14 26 C 18 30, 22 34, 26 36 L 34 32 C 28 28, 22 22, 18 20 Z" fill="#8a5a2e"/>
+      <ellipse cx="11" cy="23" rx="8" ry="5.5" fill="#8a5a2e"/>
+      <ellipse cx="40" cy="36" rx="17" ry="8.5" fill="#8a5a2e"/>
+      <path d="M28 41 L 16 46 M31 42 L 21 50 M50 41 L 64 44 M53 39 L 66 38" stroke="#6b4322" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="58" cy="32" r="3" fill="#efe6d4"/>
+      <circle cx="9" cy="21" r="1.2" fill="#111"/>
+      <path d="M26 31 h22" stroke="#b3272d" stroke-width="2.5"/>
+    </g>
+  </defs>
+  <g class="bob">
+    <path d="M48 70 L 206 62 M108 68 L 206 62 M168 66 L 206 62" stroke="#d9ccb2" stroke-width="1.2" fill="none" opacity="0.8"/>
+    <use href="#deer" x="2" y="28"/>
+    <circle cx="5" cy="51" r="3.4" fill="#ff3b3b"><animate attributeName="opacity" values="1;0.5;1" dur="0.9s" repeatCount="indefinite"/></circle>
+    <use href="#deer" x="62" y="24"/>
+    <use href="#deer" x="122" y="20"/>
+    <!-- Sleigh -->
+    <circle cx="256" cy="44" r="16" fill="#6b4322"/>
+    <path d="M276 38 c0 -8, 6 -12, 12 -8 l-4 6 z" fill="#efe6d4"/>
+    <!-- Santa -->
+    <ellipse cx="240" cy="54" rx="15" ry="14" fill="#d42a31"/>
+    <circle cx="232" cy="34" r="9" fill="#f2c8a6"/>
+    <path d="M222 36 q10 16 20 0 q-2 10 -10 12 q-8 -2 -10 -12 z" fill="#fbfbf7"/>
+    <path d="M223 30 C 226 18, 240 16, 246 26 L 248 32 Z" fill="#d42a31"/>
+    <path d="M222 31 h20" stroke="#fbfbf7" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="249" cy="31" r="3.4" fill="#fbfbf7"/>
+    <path d="M226 56 L 212 60" stroke="#d42a31" stroke-width="5" stroke-linecap="round"/>
+    <path d="M200 52 L 290 52 C 296 52, 298 60, 294 70 L 290 76 L 214 76 C 206 76, 200 68, 200 60 Z" fill="#b3272d"/>
+    <path d="M206 58 L 288 58" stroke="#f2c14e" stroke-width="2.5"/>
+    <path d="M196 86 L 290 86 C 300 86, 304 80, 302 74 M214 76 L 210 86 M282 76 L 284 86" stroke="#f2c14e" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>
 <div class="wrap">
   <button type="button" class="theme-toggle festive-toggle" id="festiveToggle" aria-pressed="true"><span class="icon" aria-hidden="true">🎄</span><span class="label">Festive</span></button>
   <button type="button" class="theme-toggle" id="themeToggle" aria-label="Switch to light mode"><span class="icon" aria-hidden="true">☀️</span><span class="label">Light</span></button>
@@ -2763,6 +2812,18 @@
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     btn.setAttribute('aria-label', on ? 'Turn off the Christmas look' : 'Turn on the Christmas look');
   }
+
+  // Santa and the reindeer fly by soon after the page opens, then every 3 minutes.
+  var santa = document.getElementById('santaFlight');
+  function flyBy() {
+    if (root.getAttribute('data-festive') !== 'xmas' || document.hidden) return;
+    santa.classList.remove('fly');
+    void santa.getBoundingClientRect();
+    santa.classList.add('fly');
+  }
+  santa.addEventListener('animationend', function (e) { if (e.animationName === 'santa-fly') santa.classList.remove('fly'); });
+  setTimeout(flyBy, 6000);
+  setInterval(flyBy, 180000);
   btn.addEventListener('click', function () {
     var on = root.getAttribute('data-festive') === 'xmas';
     if (on) root.removeAttribute('data-festive'); else root.setAttribute('data-festive', 'xmas');
