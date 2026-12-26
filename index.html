@@ -16,10 +16,11 @@
 <script>
   try { var t = localStorage.getItem('mxdpb-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
   // Holiday looks: Christmas from Dec 1 to Dec 29, New Year's from Dec 30 to Jan 6, then back to normal.
-  // Each is on by default. The Festive button turns it off or on.
+  // In 2026 New Year's starts early, on Dec 25. Each is on by default. The Festive button turns it off or on.
   (function () {
     var d = new Date(), m = d.getMonth(), day = d.getDate();
-    var season = m === 11 ? (day >= 30 ? 'nye' : 'xmas') : (m === 0 && day <= 6 ? 'nye' : null);
+    var nyeStart = d.getFullYear() === 2026 ? 25 : 30;
+    var season = m === 11 ? (day >= nyeStart ? 'nye' : 'xmas') : (m === 0 && day <= 6 ? 'nye' : null);
     var pref = null;
     try { pref = localStorage.getItem('mxdpb-festive'); } catch (e) {}
     if (season) document.documentElement.setAttribute('data-season', season);
