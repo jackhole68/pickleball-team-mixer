@@ -1657,58 +1657,101 @@
     return best || [];
   }
 
-  // Pairs up whole units (fixed teams, or floater pairs) to play each other, preferring
-  // opponents they've met the fewest times. `units` are [{name, players}]; even length.
-  function bestOpponentPairing(units, h) {
-    let best = null, bestCost = Infinity;
-    for (let t = 0; t < GROUPING_TRIES && bestCost > 0; t++) {
-      const remaining = shuffleArray(units);
-      const pairs = [];
-      let total = 0;
-      while (remaining.length >= 2) {
-        const first = remaining.shift();
-        let bi = 0, bc = Infinity;
-        remaining.forEach((u, i) => {
-          const c = matchCost(h, first.players, u.players);
-          if (c < bc) { bc = c; bi = i; }
-        });
-        pairs.push([first, remaining.splice(bi, 1)[0]]);
-        total += bc;
-      }
-      if (total < bestCost) { bestCost = total; best = pairs; }
-    }
-    return best || [];
-  }
-
   // Teams-mode schedule used after a mid-event roster change. A fresh circle-method
   // round robin would restart from scratch and repeat matchups already played, so
-  // instead each round pairs teams against the opponents they've faced least so far
-  // (including the frozen rounds' history). Byes still rotate fewest-sat-out first.
+  // instead the remaining rounds are planned around who has already met (including
+  // the frozen rounds' history). Picking each round on its own can leave teams with
+  // only rematches while they still have someone new to play, so whole schedules are
+  // drafted many times and the one with the fewest early rematches wins. Byes still
+  // rotate fewest-sat-out first.
+  const SCHEDULE_TRIES = 200;
+
   function buildTeamRoundsWithHistory(teamObjs, courts, numRounds, startRoundNumber, initialSitOutCounts, history) {
-    const counts = {};
-    teamObjs.forEach(t => { counts[t.id] = (initialSitOutCounts && initialSitOutCounts[t.id]) || 0; });
-    const rounds = [];
-    for (let i = 0; i < numRounds; i++) {
-      let byes = [];
-      let playing = teamObjs;
-      if (teamObjs.length % 2 === 1) {
-        const sitter = shuffleArray(teamObjs).sort((a, b) => counts[a.id] - counts[b.id])[0];
-        counts[sitter.id] += 1;
-        byes = [sitter];
-        playing = teamObjs.filter(t => t.id !== sitter.id);
-      }
-      const units = playing.map(t => ({ team: t, name: t.name, players: [t.name] }));
-      const matches = shuffleArray(bestOpponentPairing(units, history).map(([x, y]) => ({
-        a: { id: x.team.id, name: x.team.name, players: [x.team.name] },
-        b: { id: y.team.id, name: y.team.name, players: [y.team.name] }
+    const met = teamObjs.map(a => teamObjs.map(b => a === b ? 0 : opponentCount(history, a.name, b.name)));
+    const sitOuts = teamObjs.map(t => (initialSitOutCounts && initialSitOutCounts[t.id]) || 0);
+    let best = null;
+    for (let t = 0; t < SCHEDULE_TRIES && !(best && best.score === 0); t++) {
+      const draft = draftTeamSchedule(met, sitOuts, numRounds);
+      if (!best || draft.score < best.score) best = draft;
+    }
+    return best.rounds.map(({ pairs, bye }, i) => {
+      const matches = shuffleArray(pairs.map(([x, y]) => ({
+        a: { id: teamObjs[x].id, name: teamObjs[x].name, players: [teamObjs[x].name] },
+        b: { id: teamObjs[y].id, name: teamObjs[y].name, players: [teamObjs[y].name] }
       })));
       matches.forEach(m => recordMatch(history, m));
       const heats = [];
       for (let k = 0; k < matches.length; k += courts) heats.push(matches.slice(k, k + courts));
       if (heats.length === 0) heats.push([]);
-      rounds.push({ roundNumber: startRoundNumber + i, heats, byes: byes.map(t => ({ id: t.id, name: t.name })) });
+      const byes = bye === -1 ? [] : [{ id: teamObjs[bye].id, name: teamObjs[bye].name }];
+      return { roundNumber: startRoundNumber + i, heats, byes };
+    });
+  }
+
+  // One randomized draft of the remaining rounds, by team index. The score (lower is
+  // better) counts, most important first: teams that never meet, rematches while either
+  // team still has someone new to play, and third or later meetings.
+  function draftTeamSchedule(metSoFar, sitOutsSoFar, numRounds) {
+    const n = metSoFar.length;
+    const met = metSoFar.map(row => row.slice());
+    const sitOuts = sitOutsSoFar.slice();
+    const unmet = met.map((row, i) => row.filter((c, j) => j !== i && c === 0).length); // new opponents left
+    const byeByNeed = Math.random() < 0.5;
+    const favorNeed = Math.random() < 0.7;
+    const rounds = [];
+    let score = 0;
+    for (let r = 0; r < numRounds; r++) {
+      let order = shuffleArray([...Array(n).keys()]);
+      let bye = -1;
+      if (n % 2 === 1) {
+        // Fewest sit-outs first. Ties go to whoever has the fewest new opponents left in
+        // some drafts and to anyone in others, since neither rule is always the best one.
+        bye = order.slice().sort((a, b) => (sitOuts[a] - sitOuts[b]) || (byeByNeed ? unmet[a] - unmet[b] : 0))[0];
+        sitOuts[bye] += 1;
+        order = order.filter(i => i !== bye);
+      }
+      const pairs = pairTeamsForRound(order, met, favorNeed ? unmet : unmet.map(() => 0));
+      pairs.forEach(([a, b]) => {
+        if (met[a][b] > 0) score += (unmet[a] || unmet[b] ? 100 : 0) + met[a][b] - 1;
+      });
+      pairs.forEach(([a, b]) => {
+        if (met[a][b] === 0) { unmet[a] -= 1; unmet[b] -= 1; }
+        met[a][b] += 1;
+        met[b][a] += 1;
+      });
+      rounds.push({ pairs, bye });
     }
-    return rounds;
+    score += 10000 * unmet.reduce((sum, u) => sum + u, 0);
+    return { rounds, score };
+  }
+
+  // Pairs up one round: new matchups first, favoring the teams with the most new
+  // opponents left (`need`), then swaps partners between matches while that improves the round.
+  function pairTeamsForRound(order, met, need) {
+    const value = (a, b) => met[a][b] === 0 ? 1000 + need[a] + need[b] : -100 * met[a][b] - need[a] - need[b];
+    const left = order.slice().sort((a, b) => need[b] - need[a]);
+    const pairs = [];
+    while (left.length >= 2) {
+      const a = left.shift();
+      let bi = 0;
+      left.forEach((b, i) => { if (value(a, b) > value(a, left[bi])) bi = i; });
+      pairs.push([a, left.splice(bi, 1)[0]]);
+    }
+    for (let improved = true; improved;) {
+      improved = false;
+      for (let i = 0; i < pairs.length; i++) {
+        for (let j = i + 1; j < pairs.length; j++) {
+          const [a, b] = pairs[i], [c, d] = pairs[j];
+          const now = value(a, b) + value(c, d);
+          const swap1 = value(a, c) + value(b, d), swap2 = value(a, d) + value(b, c);
+          if (Math.max(swap1, swap2) <= now) continue;
+          if (swap1 >= swap2) { pairs[i] = [a, c]; pairs[j] = [b, d]; }
+          else { pairs[i] = [a, d]; pairs[j] = [b, c]; }
+          improved = true;
+        }
+      }
+    }
+    return pairs;
   }
 
   // ---------- fixed-partner round-robin (teams mode) ----------
@@ -2007,7 +2050,8 @@
         eventPlayers = [];
 
         if (eventTeams.length >= 2) {
-          const orderedTeams = reorderTeamsForFairness(eventTeams, {});
+          // Shuffled so a new mixer with the same teams doesn't open with the same matchups.
+          const orderedTeams = reorderTeamsForFairness(shuffleArray(eventTeams), {});
           displayRounds = buildDisplayRounds(orderedTeams, courtsValue, desiredRoundsTotal, 1);
         } else {
           displayRounds = createEmptyRounds(desiredRoundsTotal, 1);

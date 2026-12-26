@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mxd-pb-mixer-v19';
+const CACHE_NAME = 'mxd-pb-mixer-v20';
 const APP_SHELL = [
   './',
   './index.html',
